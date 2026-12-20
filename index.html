@@ -168,9 +168,10 @@ const ASSETS = {
 const CFG = {
   duration: 60, maxTime: 90, clockBonus: 5,
   points: { regular: 1, special: 3, minus: -2 },
-  mix: { regular: 48, special: 8, minus: 40, clock: 4 },
-  spawnStart: .62, spawnEnd: .4,        // seconds between drops
+  mix: { regular: 44, special: 8, minus: 48, clock: 4 },
+  spawnStart: .38, spawnEnd: .22,       // seconds between drops
   speedStart: .42, speedEnd: .75,       // screen heights per second
+  minusSpeed: 1.3,                      // point-losing items fall faster than the rest
   rampTime: 60
 };
 
@@ -373,7 +374,7 @@ function catchRect() {
 function chooseType() {
   const m = { ...CFG.mix };
   if (timeLeft >= CFG.maxTime - 3 || elapsed - lastClock < 7) m.clock = 0;
-  if (minusRun >= 2 || elapsed - lastMinus < .35 || elapsed < 1.2) m.minus = 0;
+  if (minusRun >= 3 || elapsed - lastMinus < .2 || elapsed < 1) m.minus = 0;
   let s = m.regular + m.special + m.minus + m.clock, r = Math.random() * s;
   for (const k of ['regular', 'special', 'minus', 'clock']) { r -= m[k]; if (r <= 0) return k; }
   return 'regular';
@@ -394,7 +395,7 @@ function spawn() {
     if (d > bestD) { bestD = d; bx = x; }
   }
   const prog = Math.min(elapsed / CFG.rampTime, 1);
-  const v = H * lerp(CFG.speedStart, CFG.speedEnd, prog) * (type === 'minus' ? .92 : 1) * (.9 + Math.random() * .2);
+  const v = H * lerp(CFG.speedStart, CFG.speedEnd, prog) * (type === 'minus' ? CFG.minusSpeed : 1) * (.9 + Math.random() * .2);
   items.push({ type, im, x: bx, y: -h / 2 - 4, w, h, v, rot: (Math.random() - .5) * .4, vr: (Math.random() - .5) * .5, caught: 0, t: 0 });
   if (type === 'clock') lastClock = elapsed;
   if (type === 'minus') { lastMinus = elapsed; minusRun++; sincePos = 0; } else { minusRun = 0; if (type !== 'clock') sincePos++; }
