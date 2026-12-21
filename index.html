@@ -97,6 +97,33 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-acti
 .title.main{font-size:52px;white-space:nowrap;margin:40px 0 0;color:transparent;-webkit-text-stroke:0;text-shadow:none;background:linear-gradient(90deg,var(--navy2),#6a2c8f,var(--red),#6a2c8f,var(--navy2));background-size:200% 100%;-webkit-background-clip:text;background-clip:text;filter:drop-shadow(0 3px 0 #fff) drop-shadow(0 5px 0 #9fb0ee);animation:hue 6s linear infinite}
 @keyframes hue{to{background-position:200% 0}}
 #endScr{background:linear-gradient(#eef3ffd0,#c9d6fbc0 70%,#a9bbf2b0)}
+/* player name + leaderboard */
+#nameIn{font:700 18px Rubik,sans-serif;width:230px;max-width:100%;padding:9px 14px 7px;border-radius:999px;border:3px solid #fff;background:#ffffffd9;color:var(--ink);text-align:center;outline:none;box-shadow:0 4px 10px #1b2a7022;-webkit-user-select:text;user-select:text;touch-action:manipulation}
+#nameIn::placeholder{color:#7d8bc4}
+#nameIn:focus{border-color:var(--navy2)}
+#nameIn.err{border-color:var(--red);animation:shake .3s 2}
+#nameIn[hidden]{display:none}
+#endScr.withBoard{gap:8px}
+#endScr.withBoard .title{font-size:36px!important}
+#endScr.withBoard .final{font-size:70px}
+#endScr.withBoard .msg{font-size:18px}
+.board{width:100%;max-width:320px;background:#ffffffb3;border:2px solid #fff;border-radius:18px;box-shadow:0 4px 10px #1b2a7022;padding:8px 8px 6px;display:flex;flex-direction:column;min-height:0}
+.board[hidden]{display:none}
+.board h3{margin:0 0 6px;font:900 19px Rubik,sans-serif;color:var(--navy2)}
+.board ol{list-style:none;margin:0;padding:0;max-height:210px;overflow-y:auto;position:relative;touch-action:pan-y;overscroll-behavior:contain}
+.board li{display:grid;grid-template-columns:2.2em minmax(0,1fr) auto;gap:6px;align-items:center;padding:5px 10px;border-radius:10px;font-weight:700;color:var(--ink);text-align:right}
+.board li:nth-child(odd){background:#eef3ffcc}
+.board li.me{background:var(--gold);box-shadow:inset 0 0 0 2px #fff}
+.board .rk{font-weight:900;color:var(--red);text-align:center}
+.board .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.board .sc{font-weight:900;direction:ltr;unicode-bidi:isolate}
+#startScr.withName{gap:11px}
+#startScr.withName .pick img{height:62px}
+#startScr.withName #startBtn{margin-bottom:14px}
+#app.short #startScr.withName .pick img{height:52px}
+#app.short #startScr.withName .event{width:130px;margin-top:14px}
+.board .note{margin:5px 0 0;font-size:13px;font-weight:700;color:#4a5a9e}
+#app.short .board ol{max-height:150px}
 </style>
   <section class="screen" id="startScr">
     <img class="corner r" src="assets/unit_logo.png" alt="לוגו שה״ד"><img class="corner l" src="assets/collective_logo.png" alt="לוגו 339 קולקטיב">
@@ -106,6 +133,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-acti
     <div class="legend" id="legend"></div>
     <p class="picklab">בחרו גרב</p>
     <div class="pick" id="pick"></div>
+    <input id="nameIn" type="text" maxlength="14" placeholder="השם שלך" aria-label="השם שלך לטבלת המובילים" autocomplete="nickname" enterkeyhint="go" hidden>
     <div class="sp b"></div>
     <button class="big" id="startBtn" disabled>התחלה</button>
     <p class="small" id="loading">טוען… 0%</p>
@@ -123,6 +151,11 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-acti
     <p class="final" id="final">0</p>
     <p class="msg" id="msg"></p>
     <p class="small" id="bestLine"></p>
+    <div class="board" id="board" hidden>
+      <h3>טבלת המובילים</h3>
+      <ol id="boardList"></ol>
+      <p class="note" id="boardNote"></p>
+    </div>
     <button class="big" id="againBtn">לשחק שוב</button>
   </section>
 
@@ -144,7 +177,8 @@ const ASSETS = {
   regular: [
     { src: 'assets/head_1.png', w: 1, s: 1.1 }, { src: 'assets/head_2.png', w: 1, s: 1.1 },
     { src: 'assets/head_3.png', w: 1, s: 1.1 }, { src: 'assets/head_4.png', w: 1, s: 1.1 },
-    { src: 'assets/head_5.png', w: 1, s: 1.1 }, { src: 'assets/head_6.png', w: 1, s: 1.1 }
+    { src: 'assets/head_5.png', w: 1, s: 1.1 }, { src: 'assets/head_6.png', w: 1, s: 1.1 },
+    { src: 'assets/head_7.png', w: 1, s: 1.1 }, { src: 'assets/head_8.png', w: 1, s: 1.1 }
   ],
   // +3 points: the face with the Santa hat, rarer and with a golden glow
   special: [ { src: 'assets/head_santa.png', w: 1, s: 1.25 } ],
@@ -187,6 +221,66 @@ const store = {
 };
 let best = +store.get('best', 0) || 0;
 let sockId = store.get('sock', 'green');
+
+/* ---------- shared leaderboard (Firebase Realtime Database) ----------
+   Paste your database address between the quotes, e.g.
+   'https://tfos-tsegel-default-rtdb.europe-west1.firebasedatabase.app'
+   While it is empty the leaderboard still works, but only with the scores played on this device. */
+const LEADERBOARD_URL = '';
+const LB_SHARED = /^https:\/\/[^/]+/.test(LEADERBOARD_URL);
+const LB_ON = true;
+let playerName = store.get('name', '');
+let deviceId = store.get('dev', '');
+if (!deviceId) { deviceId = Math.random().toString(36).slice(2, 10) + Date.now().toString(36); store.set('dev', deviceId); }
+const bests = store.get('bests', {});
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// one row per name on each device, so a few people can share a phone
+function nameKey(n) { let h = 7; for (const ch of n) h = (h * 31 + ch.codePointAt(0)) >>> 0; return deviceId + '_' + h.toString(36); }
+async function lbFetch(path, opts = {}) {
+  const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 8000);
+  try {
+    const r = await fetch(LEADERBOARD_URL.replace(/\/+$/, '') + path, { ...opts, signal: ac.signal });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return await r.json();
+  } finally { clearTimeout(tm); }
+}
+let lbToken = 0;
+async function submitAndShow(sc) {
+  const my = ++lbToken, list = $('boardList'), note = $('boardNote');
+  const key = nameKey(playerName);
+  const mine = Math.max(bests[key] ?? -Infinity, sc); bests[key] = mine; store.set('bests', bests);
+  list.innerHTML = ''; note.textContent = 'טוען את הטבלה…';
+  try {
+    const row = { name: playerName, score: mine, t: Date.now() };
+    let data;
+    if (LB_SHARED) {
+      await lbFetch(`/scores/${key}.json`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(row) });
+      data = await lbFetch('/scores.json') || {};
+    } else {
+      data = store.get('localBoard', {}); data[key] = row; store.set('localBoard', data);
+    }
+    if (my !== lbToken) return;
+    const rows = Object.entries(data)
+      .filter(([, v]) => v && typeof v.score === 'number' && typeof v.name === 'string' && v.name.trim())
+      .map(([k, v]) => ({ k, name: v.name.slice(0, 20), score: v.score, t: v.t || 0 }))
+      .sort((a, b) => b.score - a.score || a.t - b.t);
+    const medal = ['🥇', '🥈', '🥉'];
+    list.innerHTML = rows.map(r => {
+      const rank = rows.findIndex(x => x.score === r.score) + 1;
+      return `<li class="${r.k === key ? 'me' : ''}"><span class="rk">${medal[rank - 1] || rank}</span><span class="nm">${esc(r.name)}</span><span class="sc">${r.score}</span></li>`;
+    }).join('');
+    note.textContent = rows.length > 1 ? `${rows.length} שחקנים בטבלה` : rows.length ? 'שחקן אחד בטבלה' : 'עוד אין תוצאות';
+    const me = list.querySelector('.me');
+    if (me) list.scrollTop = me.offsetTop - list.clientHeight / 2 + me.offsetHeight / 2;
+  } catch (e) {
+    if (my === lbToken) note.textContent = 'לא הצלחנו לטעון את הטבלה. בדקו את החיבור לאינטרנט.';
+  }
+}
+function readName() {
+  const v = $('nameIn').value.trim().replace(/\s+/g, ' ').slice(0, 14);
+  playerName = v; store.set('name', v);
+  return v;
+}
 
 /* ---------- image loading ---------- */
 const IMG = {};
@@ -455,7 +549,10 @@ cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end)
 const keys = {};
 addEventListener('keydown', e => { keys[e.key] = 1; if (e.key === ' ' && state === 'play') pause(); });
 addEventListener('keyup', e => { keys[e.key] = 0; });
-['touchmove', 'gesturestart', 'gesturechange', 'dblclick'].forEach(ev => document.addEventListener(ev, e => e.preventDefault(), { passive: false }));
+['touchmove', 'gesturestart', 'gesturechange', 'dblclick'].forEach(ev => document.addEventListener(ev, e => {
+  if (ev === 'touchmove' && e.target.closest?.('.board ol')) return;   // let the leaderboard scroll
+  e.preventDefault();
+}, { passive: false }));
 document.addEventListener('touchstart', e => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
 
 /* ---------- loop ---------- */
@@ -567,6 +664,11 @@ function show(id) { ['startScr', 'pauseScr', 'endScr'].forEach(s => { const el =
 
 function start() {
   if (state === 'play' || state === 'paused') return;     // one session at a time
+  if (LB_ON && state === 'start' && !readName()) {
+    const n = $('nameIn'); n.classList.remove('err'); void n.offsetWidth; n.classList.add('err'); n.focus();
+    return;
+  }
+  $('nameIn').blur();
   state = 'play';
   items = []; fx = []; parts = [];
   score = 0; timeLeft = CFG.duration; elapsed = 0; spawnT = .4; lastMinus = -9; lastClock = -9; minusRun = 0; sincePos = 0;
@@ -594,7 +696,7 @@ function finish() {
   $('endSock').src = sockImg().src;
   $('msg').textContent = nb ? 'שיא חדש!' : score === prev && score > 0 ? 'השווית את השיא!' : 'היו ניסיונות טובים יותר... נסו שוב!';
   $('bestLine').textContent = nb ? '' : `השיא שלך: ${best}`;
- 
+  if (LB_ON && playerName) submitAndShow(score);
   items = [];
   // celebration
   let n = 0; const iv = setInterval(() => {
@@ -645,6 +747,12 @@ function boot(d) {
   if (d && typeof d.best === 'number') best = Math.max(best, d.best);
   if (d && d.sockId) sockId = d.sockId;
   bestEl.textContent = best;
+  if (LB_ON) {
+    const n = $('nameIn'); n.hidden = false; n.value = playerName; $('startScr').classList.add('withName');
+    n.addEventListener('input', () => n.classList.remove('err'));
+    n.addEventListener('keydown', e => { if (e.key === 'Enter') start(); });
+    $('board').hidden = false; $('endScr').classList.add('withBoard'); $('endSock').hidden = true;
+  }
   buildCap(); resize(); buildStart(); show('startScr');
   document.fonts?.ready?.then(() => buildBg());
   loadAll(() => {
